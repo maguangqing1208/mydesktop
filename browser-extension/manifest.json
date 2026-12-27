@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Save to MyDesktop",
+  "version": "1.0.0",
+  "description": "Save selected AI answers or register a Bot/Agent source link in your private MyDesktop.",
+  "permissions": ["contextMenus", "storage"],
+  "background": {"service_worker":"worker.js"},
+  "options_page": "options.html",
+  "action":{"default_title":"Configure MyDesktop"}
+}
