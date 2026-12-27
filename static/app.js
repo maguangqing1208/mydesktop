@@ -1,0 +1,74 @@
+'use strict';
+const $ = s => document.querySelector(s);
+const E = (tag, props={}, ...children) => {
+  const e=document.createElement(tag);
+  for(const [k,v] of Object.entries(props)) {
+    if(k==='class') e.className=v; else if(k==='text') e.textContent=v;
+    else if(k.startsWith('on')) e.addEventListener(k.slice(2),v);
+    else if(v!==undefined && v!==null) e.setAttribute(k,v);
+  }
+  for(const c of children.flat()) if(c!==null && c!==undefined) e.append(c instanceof Node?c:document.createTextNode(String(c)));
+  return e;
+};
+const B=(text,fn,cls='secondary')=>E('button',{type:'button',class:cls,onclick:()=>Promise.resolve().then(fn).catch(err=>notify(err.message))},text);
+const state={assets:[],notes:[],tab:'assets',query:'',filter:'',pending:null};
+const lists=v=>(v||'').split(/[,，\n]/).map(x=>x.trim()).filter(Boolean);
+const date=t=>new Date(t*1000).toLocaleDateString();
+const link=token=>location.origin+'/s/'+token;
+const publicAPI=token=>location.origin+'/api/public/'+token+'/download';
+let toastTimer;
+function notify(message){$('#toast').textContent=message;$('#toast').classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.add('hidden'),4200);}
+async function api(path,method='GET',data){
+  const r=await fetch(path,{method,headers:{'Content-Type':'application/json','X-MyDesktop':'1'},body:data===undefined?undefined:JSON.stringify(data)});
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'请求失败');return d;
+}
+async function refresh(){[state.assets,state.notes]=await Promise.all([api('/api/assets'),api('/api/notes')]);$('#nav-assets').textContent=state.assets.length;$('#nav-notes').textContent=state.notes.length;render();}
+function download(data,name){const u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=E('a',{href:u,download:name});a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
+async function copy(text){try{await navigator.clipboard.writeText(text);notify('已复制链接');}catch{window.prompt('复制以下链接',text);}}
+function switchTab(tab){state.tab=tab;state.query='';state.filter='';render();}
+function head(title,sub,actions){return E('div',{class:'page-head'},E('div',{},E('h1',{},title),E('p',{class:'subtitle'},sub)),E('div',{class:'actions'},actions));}
+function pills(tags){return E('div',{class:'pills'},(tags||[]).map(t=>E('span',{class:'pill'},t)));}
+function empty(title,sub,button){return E('div',{class:'empty'},E('h3',{},title),E('p',{},sub),button);}
+function matches(obj){return JSON.stringify(obj).toLowerCase().includes(state.query.toLowerCase());}
+function toolbar(placeholder,options){const input=E('input',{type:'search',placeholder,'aria-label':placeholder,value:state.query,oninput:e=>{state.query=e.target.value;renderList();}});const sel=E('select',{'aria-label':'筛选',onchange:e=>{state.filter=e.target.value;renderList();}},options.map(([v,t])=>E('option',{value:v},t)));sel.value=state.filter;return E('div',{class:'toolbar'},input,sel);}
+function render(){const c=$('#content');c.replaceChildren();document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===state.tab));$('#crumb').textContent={assets:'Bot & Agent',notes:'知识库',connect:'跨平台连接'}[state.tab];
+  if(state.tab==='assets'){
+    const all=state.assets;const versions=all.flatMap(a=>a.versions);c.append(head('Bot & Agent 仓库','管理、版本化与分享你的 AI 助手。',[B('导入',()=>importDialog()),B('+ 新建资产',()=>assetDialog(),'primary')]),E('div',{class:'stats'},[['资产',all.length],['版本',versions.length],['已发布',versions.filter(v=>v.share).length]].map(([x,y])=>E('div',{class:'stat'},E('span',{},x),E('b',{},y)))),toolbar('搜索名称、平台、标签…',[['','全部类型'],['agent','Agent'],['bot','Bot']]),E('div',{id:'items'}));renderList();
+  }else if(state.tab==='notes'){
+    const cols=[...new Set(state.notes.map(n=>n.collection))].sort();c.append(head('我的知识库','收藏 AI 对话精选内容和研究笔记，保留原始来源。',[B('导出笔记',()=>download(state.notes,'mydesktop-notes.json')),B('+ 新建笔记',()=>noteDialog(),'primary')]),toolbar('搜索正文、标题、标签…',[['','全部知识分类'],...cols.map(x=>[x,x])]),E('div',{id:'items'}));renderList();
+  }else renderConnect(c);
+}
+function renderList(){const box=$('#items');if(!box)return;box.replaceChildren();if(state.tab==='assets'){
+ const items=state.assets.filter(a=>(!state.filter||a.versions[0].manifest.kind===state.filter)&&a.versions.some(v=>matches(v.manifest)));
+ box.append(items.length?E('div',{class:'grid'},items.map(assetCard)):empty('暂无匹配资产','创建 Agent，或通过分享链接导入已发布的资产。',B('+ 新建资产',()=>assetDialog(),'primary')));
+ }else{
+ const items=state.notes.filter(n=>(!state.filter||n.collection===state.filter)&&matches(n));
+ box.append(items.length?E('div',{class:'grid'},items.map(noteCard)):empty('尚无匹配笔记','在大模型页面选择想要保存的文字，或创建自己的研究笔记。',B('+ 新建笔记',()=>noteDialog(),'primary')));
+ }}
+function assetCard(a){const latest=a.versions[0].manifest;return E('article',{class:'asset'},E('div',{class:'asset-top'},E('span',{class:'asset-icon'},latest.kind==='bot'?'▣':'◇'),E('div',{},E('h3',{},latest.name),E('p',{},latest.source_platform||'自定义资产')),E('span',{class:'pill'},latest.kind.toUpperCase())),E('p',{class:'desc'},latest.description||'暂无描述'),pills(latest.tags),latest.source_url?E('a',{href:latest.source_url,target:'_blank',rel:'noopener noreferrer'},'打开原平台 ↗'):null,E('div',{class:'versions'},a.versions.map(v=>E('div',{class:'version'},E('strong',{},'v'+v.manifest.version),v.share?E('span',{class:'published'},'已发布'):E('span',{class:'muted'},'私有'),B('查看',()=>inspect(v.manifest)),B('下载',()=>download(v.manifest,'agent.json')),v.share?[B('复制链接',()=>copy(link(v.share))),B('撤销',async()=>{await api('/api/assets/'+a.id+'/share','DELETE',{version:v.manifest.version});await refresh();notify('已撤销链接');},'danger')]:B('发布',async()=>{if(!confirm('公开此版本的全部清单内容（包括指令和原始链接）？请确认没有密钥、私密资料或受限资源。'))return;const r=await api('/api/assets/'+a.id+'/share','POST',{version:v.manifest.version});await refresh();await copy(link(r.token));},'primary')))),E('div',{class:'actions'},B('+ 新版本',()=>assetDialog(latest,a.id)),B('删除资产',async()=>{if(!confirm('删除资产及所有版本、撤销全部共享链接？'))return;await api('/api/assets/'+a.id,'DELETE');await refresh();},'danger')));}
+function noteCard(n){return E('article',{class:'note'},E('div',{class:'note-meta'},E('span',{class:'pill'},n.collection),E('span',{},n.source_platform||'个人笔记'),E('span',{},date(n.updated))),E('h3',{},n.title),E('div',{class:'desc'},n.body),pills(n.tags),n.source_url?E('a',{href:n.source_url,target:'_blank',rel:'noopener noreferrer'},'查看原始内容 ↗'):null,E('div',{class:'actions'},B('阅读 / 编辑',()=>noteDialog(n)),B('删除',async()=>{if(confirm('删除这条笔记？')){await api('/api/notes/'+n.id,'DELETE');await refresh();}},'danger')));}
+function field(label,name,value='',type='text',required=false){let input=type==='textarea'?E('textarea',{name,rows:5},value):type==='kind'?E('select',{name},E('option',{value:'agent'},'Agent'),E('option',{value:'bot'},'Bot')):E('input',{name,type,value});if(type==='kind')input.value=value;if(required)input.required=true;return E('label',{},label,input);}
+function modal(title,fields,save,saveLabel='保存'){const d=$('#editor');$('#editor-title').textContent=title;$('#fields').replaceChildren(...fields);$('#edit-error').textContent='';$('#save').textContent=saveLabel;$('#save').hidden=!save;$('#edit-form').onsubmit=async e=>{e.preventDefault();if(!save)return;$('#save').disabled=true;try{await save(Object.fromEntries(new FormData(e.target)));d.close();}catch(err){$('#edit-error').textContent=err.message;}finally{$('#save').disabled=false;}};d.showModal();}
+function assetDialog(m={},id){modal(id?'发布新版本':'新建 Bot / Agent',[E('div',{class:'warning'},'只保存你有权迁移的配置。不要填写 API 密钥、凭证或私人对话。'),E('div',{class:'row2'},field('类型','kind',m.kind||'agent','kind'),field('版本','version',id?'':m.version||'1.0.0','text',true)),field('名称','name',m.name,'text',true),field('描述','description',m.description,'textarea'),E('div',{class:'row2'},field('来源平台','source_platform',m.source_platform),field('模型','model',m.model)),field('原平台链接','source_url',m.source_url,'url'),field('系统指令 / 工作流程','instructions',m.instructions,'textarea'),field('工具或依赖（逗号分隔）','tools',(m.tools||[]).join(', ')),field('标签（逗号分隔）','tags',(m.tags||[]).join(', '))],async v=>{if(!id&&state.pending?.kind==='asset')state.pending=null;await api(id?'/api/assets/'+id+'/versions':'/api/assets','POST',{...v,schema:'mydesktop.agent/v1',tools:lists(v.tools),tags:lists(v.tags)});await refresh();notify('资产已保存');});}
+function inspect(m){modal(m.name+' · '+m.version,[E('div',{class:'note-content'},m.description),E('h3',{},'系统指令'),E('div',{class:'note-content'},m.instructions||'未填写'),E('p',{},'模型：'+(m.model||'未指定')),E('p',{},'工具：'+(m.tools.join(', ')||'无')),pills(m.tags)],null);}
+function noteDialog(n={}){modal(n.id?'编辑笔记':'保存知识笔记',[field('标题','title',n.title,'text',true),field('内容','body',n.body,'textarea',true),E('div',{class:'row2'},field('来源平台','source_platform',n.source_platform),field('知识分类','collection',n.collection||'Inbox','text',true)),field('原始链接','source_url',n.source_url,'url'),field('标签（逗号分隔）','tags',(n.tags||[]).join(', '))],async v=>{await api(n.id?'/api/notes/'+n.id:'/api/notes',n.id?'PUT':'POST',{...v,tags:lists(v.tags)});state.pending=null;await refresh();notify('笔记已保存');});}
+async function loadManifest(value){const t=value.trim();if(t.startsWith('{'))return JSON.parse(t);const u=new URL(t);if(!['https:','http:'].includes(u.protocol)||u.username||u.password)throw new Error('请输入安全的 HTTP(S) 分享链接');let path=u.pathname.match(/^\/s\/([A-Za-z0-9_-]+)\/?$/);if(path)u.pathname='/api/public/'+path[1];const r=await fetch(u.href,{credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)throw new Error('无法读取链接');return r.json();}
+function importDialog(prefill=''){modal('导入 Agent',[E('p',{},'粘贴 MyDesktop 分享链接或 mydesktop.agent/v1 JSON 清单。外部链接需允许跨域读取。仅导入为私有资产。'),field('分享链接或 JSON','input',prefill,'textarea',true),E('label',{},'或选择 JSON 文件',E('input',{type:'file',accept:'.json,application/json',onchange:async e=>{const file=e.target.files[0];if(!file)return;if(file.size>512000){$('#edit-error').textContent='文件过大';return;}$('#fields [name=input]').value=await file.text();}}))],async v=>{const m=await loadManifest(v.input);await api('/api/assets','POST',m);await refresh();notify('已导入私人仓库');},'导入');}
+function renderConnect(c){
+ const origin=location.origin;
+ const snippet="javascript:(()=>{const text=String(window.getSelection());if(!text.trim()){alert('请先选择要保存的文字');return;}const payload={title:document.title.slice(0,200),body:text.slice(0,12000),source_url:location.href.slice(0,2048),source_platform:location.hostname,collection:'Inbox'};window.open("+JSON.stringify(origin+"/#clip=")+"+encodeURIComponent(JSON.stringify(payload)),'_blank','noopener,noreferrer');})()";
+ c.append(head('跨平台连接','用链接、清单和 API 连接其他 AI 工作空间。',[]),E('div',{class:'connect-grid'},
+ E('section',{class:'panel'},E('h2',{},'网页内容剪藏'),E('p',{},'将下面的书签拖至浏览器书签栏。在 ChatGPT、Claude、Gemini 等网页中选中文字，然后点击书签，确认保存到私人知识库。'),E('a',{class:'bookmark',href:snippet,onclick:e=>{e.preventDefault();notify('请把此链接拖到书签栏，再在原始网页上使用。');}},'＋ 保存至 MyDesktop'),B('复制书签代码',()=>copy(snippet)),E('p',{},'如网站阻止书签脚本，可直接复制内容并新建笔记。单次最多截取 12,000 字符；不会自动读取整个对话。也可从仓库 browser-extension 目录加载 Chrome / Edge 扩展，通过右键菜单剪藏笔记或登记 Agent 来源。')),
+ E('section',{class:'panel'},E('h2',{},'Agent 分享与安装'),E('p',{},'从任意已发布资产复制分享链接，新平台可以读取标准 JSON 清单。原生 Agent 的创建需要目标平台支持导入或由用户映射设置。'),B('通过链接导入',()=>importDialog()),E('code',{},origin+'/api/public/<share-token>/download')),
+ E('section',{class:'panel'},E('h2',{},'接入 API'),E('p',{},'授权外部 Agent 或自动化工具通过 HTTPS POST 推送配置或笔记。使用访问密钥作为 Bearer token；请存储在目标平台的安全凭据库中，不要放在 URL。'),E('pre',{},'POST '+origin+'/api/assets\nAuthorization: Bearer <YOUR_KEY>\nContent-Type: application/json\n\n'+JSON.stringify({schema:'mydesktop.agent/v1',kind:'agent',name:'Research Agent',version:'1.0.0',source_platform:'Custom',instructions:'Summarize research papers.',tags:['research']},null,2)),E('pre',{},'POST '+origin+'/api/notes\nAuthorization: Bearer <YOUR_KEY>\nContent-Type: application/json\n\n'+JSON.stringify({title:'研究笔记',body:'Selected insight',collection:'论文',tags:['SMC']},null,2)))));
+}
+function capturePending(){try{const h=location.hash;if(h.startsWith('#clip=')){state.pending={kind:'clip',data:JSON.parse(decodeURIComponent(h.slice(6)))};history.replaceState(null,'',location.pathname);}else if(h.startsWith('#agent=')){state.pending={kind:'asset',data:JSON.parse(decodeURIComponent(h.slice(7)))};history.replaceState(null,'',location.pathname);}else if(h.startsWith('#import=')){state.pending={kind:'import',data:decodeURIComponent(h.slice(8))};history.replaceState(null,'',location.pathname);}}catch{notify('无法解析传入内容');}}
+function openPending(){if(!state.pending)return;const p=state.pending;state.pending=null;if(p.kind==='clip'){switchTab('notes');noteDialog(p.data);}else if(p.kind==='asset'){switchTab('assets');assetDialog(p.data);}else if(p.kind==='import'){switchTab('assets');importDialog(p.data);}}
+async function enter(){await refresh();$('#login').classList.add('hidden');$('#workspace').classList.remove('hidden');openPending();}
+async function showPublic(token){const c=$('#public');c.classList.remove('hidden');try{const m=await api('/api/public/'+token);c.append(E('div',{class:'public-card'},E('div',{class:'brand'},E('span',{class:'logo'},'M'),'MyDesktop'),E('div',{class:'pills'},E('span',{class:'pill'},m.kind.toUpperCase()),E('span',{class:'pill'},'v'+m.version)),E('h1',{},m.name),E('p',{},m.description),pills(m.tags),E('p',{},'来源：'+(m.source_platform||'自定义')+' · 模型：'+(m.model||'未指定')),E('h3',{},'系统指令'),E('div',{class:'desc'},m.instructions||'未填写'),E('p',{},'工具：'+(m.tools.join(', ')||'无')),E('div',{class:'actions'},E('a',{href:publicAPI(token),class:'bookmark'},'下载 Agent JSON'),B('复制安装链接',()=>copy(publicAPI(token))),E('a',{href:'/#import='+encodeURIComponent(link(token))},'导入 MyDesktop →')),m.source_url?E('a',{href:m.source_url,target:'_blank',rel:'noopener noreferrer'},'打开原平台 ↗'):null,E('p',{class:'warning'},'导入配置不意味着已安装原平台的运行时、私有工具或凭据。请审核指令后再使用。')));}catch(e){c.append(E('div',{class:'public-card'},E('h1',{},'分享链接不可用'),E('p',{},e.message),E('a',{href:'/'},'返回 MyDesktop')));}}
+$('#close-modal').onclick=$('#cancel-modal').onclick=()=>$('#editor').close();
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+$('#refresh').onclick=()=>refresh().catch(e=>notify(e.message));
+$('#logout').onclick=async()=>{try{await api('/api/logout','POST');location.href='/';}catch(e){notify(e.message);}};
+$('#login-form').onsubmit=async e=>{e.preventDefault();const key=new FormData(e.target).get('key');try{await api('/api/login','POST',{key});e.target.reset();await enter();}catch(err){$('#login-error').textContent=err.message;}};
+const match=location.pathname.match(/^\/s\/([A-Za-z0-9_-]+)$/);if(match)showPublic(match[1]);else{capturePending();enter().catch(()=>$('#login').classList.remove('hidden'));}
