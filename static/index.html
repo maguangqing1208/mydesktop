@@ -1,14 +1,14 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MyDesktop · Agent & Knowledge</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MyDesktop · Agent & Knowledge</title><link rel="stylesheet" href="/style.css"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#263e69"><link rel="icon" href="/icon.svg"><script src="/app.js" defer></script></head>
 <body>
-<div id="login" class="login hidden"><form id="login-form" class="login-card"><div class="brand"><span class="logo">M</span> MyDesktop</div><h1>你的 AI 工作空间</h1><p>登录以管理私人 Agent 仓库和知识笔记。</p><label>访问密钥<input name="key" type="password" autocomplete="current-password" required></label><button class="primary">登录</button><p class="error" id="login-error" role="alert"></p></form></div>
+<div id="login" class="login hidden"><form id="login-form" class="login-card"><div class="brand"><span class="logo">M</span> MyDesktop</div><h1>你的 AI 工作空间</h1><p>登录以管理自己的 Agent 仓库和知识笔记。</p><div id="local-login"><label>访问密钥<input name="key" type="password" autocomplete="current-password" required></label></div><div id="cloud-login" class="hidden"><label>邮箱<input name="email" type="email" autocomplete="email"></label><label>密码<input name="password" type="password" autocomplete="current-password"></label></div><button class="primary">登录</button><button id="register" type="button" class="secondary hidden">创建账户</button><p class="error" id="login-error" role="alert"></p></form></div>
 <main id="public" class="public hidden"></main>
 <div id="workspace" class="workspace hidden">
 <aside class="sidebar"><div class="brand"><span class="logo">M</span><div>MyDesktop<small>PERSONAL WORKSPACE</small></div></div><nav aria-label="工作区导航">
 <button data-tab="assets" class="nav active"><span>◇</span> Bot & Agent <b id="nav-assets">0</b></button>
 <button data-tab="notes" class="nav"><span>▤</span> 知识库 <b id="nav-notes">0</b></button>
 <button data-tab="connect" class="nav"><span>↗</span> 跨平台连接</button>
-</nav><div class="sidebar-bottom"><span class="dot"></span> 私人工作区<button id="logout" class="link-button">退出登录</button></div></aside>
+</nav><div class="sidebar-bottom"><span class="dot"></span> 我的工作区<button id="logout" class="link-button">退出登录</button></div></aside>
 <section class="main"><header><div class="breadcrumb">工作空间 <span>/</span> <strong id="crumb">Bot & Agent</strong></div><button id="refresh" class="subtle">↻ 刷新</button></header><section id="content" aria-live="polite"></section></section>
 </div>
 <dialog id="editor"><form id="edit-form"><header><h2 id="editor-title"></h2><button type="button" id="close-modal" class="subtle" aria-label="关闭">✕</button></header><div id="fields" class="fields"></div><p id="edit-error" class="error" role="alert"></p><footer><button type="button" id="cancel-modal" class="secondary">取消</button><button id="save" class="primary">保存</button></footer></form></dialog>
