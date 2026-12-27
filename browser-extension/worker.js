@@ -12,7 +12,7 @@ chrome.contextMenus.onClicked.addListener(async(info,tab)=>{
   const source=info.linkUrl||info.pageUrl||tab?.url||'';
   let parsed; try{parsed=new URL(source);if(!['http:','https:'].includes(parsed.protocol))return;}catch{return;}
   const data=info.menuItemId==='note'
-    ?{title:(tab?.title||parsed.hostname).slice(0,200),body:(info.selectionText||'').slice(0,12000),source_url:source.slice(0,2048),source_platform:parsed.hostname,collection:'Inbox'}
+    ?{title:(tab?.title||parsed.hostname).slice(0,200),body:(info.selectionText||'').slice(0,12000),source_url:source.slice(0,2048),source_platform:parsed.hostname,collection:''}
     :{name:(tab?.title||parsed.hostname).slice(0,120),source_url:source.slice(0,2048),source_platform:parsed.hostname,kind:'agent'};
   const prefix=info.menuItemId==='note'?'clip':'agent';
   chrome.tabs.create({url:origin+'/#'+prefix+'='+encodeURIComponent(JSON.stringify(data))});

@@ -1,105 +1,92 @@
-# MyDesktop · Bot / Agent Registry + Personal Knowledge Base
+# MyDesktop V2 · Open Agent Registry & Personal Knowledge Workbench
 
-MyDesktop 是以 **Bot 和 Agent 为资产，而不是代码或 Skills** 的个人 AI 工作空间。该项目包含一个可运行的单用户 MVP，使用 Python 3.10+ 标准库、SQLite 和原生 HTML/CSS/JS，无需额外依赖。
+A standalone local reference implementation of the MyDesktop interchange format and a user-defined knowledge workbench. No personal topics, notebooks, or examples are seeded. The web UI is the primary interface; a browser extension and CLI support capture and automation. This repository is not intended to overwrite any existing production application.
 
-## 快速启动
+## Local development
+
+Python 3.10+ and a modern browser. For basic notes and agents, no external packages are required; install dependencies to enable PDF import and the optional PostgreSQL/Supabase backend.
 
 ```bash
-# Linux / macOS
-git clone https://github.com/maguangqing1208/mydesktop.git
-cd mydesktop
+python -m pip install -r requirements.txt
 export MYDESKTOP_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-# 安全保存密钥，供浏览器登录及 API 调用；不要提交到 Git。
 python app.py
 ```
 
 Windows PowerShell:
 
 ```powershell
+python -m pip install -r requirements.txt
 $env:MYDESKTOP_KEY = python -c "import secrets; print(secrets.token_urlsafe(32))"
 python app.py
 ```
 
-打开 http://127.0.0.1:8000 并输入访问密钥（当前终端可用 `echo $env:MYDESKTOP_KEY` 或 `echo "$MYDESKTOP_KEY"` 查看）。SQLite 自动持久化到 `mydesktop.sqlite3`。不要将该数据库、访问密钥或真实 Agent 配置上传到 GitHub。
+Open http://127.0.0.1:8000 and sign in with the generated key. Keep it in a safe place; do not commit your database or keys. Local mode uses SQLite; existing V1 databases are migrated in place, so back them up before running. Store data in `mydesktop.sqlite3`.
 
-## 使用方式
+## Feature overview
 
-### Agent / Bot 仓库
+- **Bot / Agent registry:** private manifests, tags, classification, source links, immutable versions, explicitly published and revocable share links, JSON import/download. The same agent can be associated with notes and appear in the knowledge network.
+- **Knowledge workbench:** user-defined folders and subfolders (slash-separated paths), Markdown preview, wiki links `[[Note title]]` or `[[Folder/Note title]]`, agent links `[[agent:Name]]`, backlinks, relationship graph, note search and explicit asset associations. Duplicate titles require an unambiguous folder path.
+- **Compressed archives:** gzip lossless storage for attachments (up to 10 MB per file), original-byte download, PDF text extraction with pypdf (up to 150 pages; scanned documents require OCR), folder/all-vault ZIP export with Markdown, JSON manifests, attachments, and metadata. Already-compressed files may not shrink. Markdown links within the exported folder are mapped to portable note paths. Export is a backup/interchange package, not automated full restore.
+- **AI retrieval:** local keyword retrieval works without API keys. Optional OpenAI-compatible embedding and chat providers enable consent-based semantic indexing, cosine similarity and grounded RAG with excerpts. Content is not sent to a model unless explicitly requested. The operator must disclose which provider is configured. Semantic search currently uses exact similarity, not an approximate index.
+- **Import profiles:** standard MyDesktop manifest, user-authorized OpenAI Assistant-style JSON, and Dify app-style JSON metadata. These are partial configuration adapters, not official export/download APIs. Dify YAML and executable workflow migration are not supported.
+- **Browser extension:** in Chrome/Edge extensions settings, enable developer mode, load the unpacked `browser-extension` directory, configure the HTTPS origin (or localhost), select text and right-click to capture to a user-reviewed draft; right-click Bot/Agent page/link to register source metadata. The in-app bookmarklet provides a fallback. Selected text is conveyed in a URL fragment, which may briefly be visible in browser history; no automatic complete chat capture.
 
-1. 新建资产，填写名称、类型、版本、所属平台、原始链接、模型、指令、工具名称和标签。只有已有链接时，可以只登记链接及元数据。
-2. 创建新版本，已有版本不可覆盖。所有版本默认私有。
-3. 经审阅后主动点「发布」，得到随机分享链接 `/s/<token>`。可查看、下载清单，也可直接复制公开安装地址 `/api/public/<token>/download`。分享链接持有者可以阅读完整清单。
-4. 新平台可 GET 安装地址获取 JSON，或者下载后映射到自己的 Agent 配置。MyDesktop 的「导入」支持 分享链接 / JSON 文字 / JSON 文件，默认导入为私有资产。外部来源必须支持 CORS，服务器不会代为抓取任意链接。
-5. 撤销分享将使旧链接立即失效。已下载的副本无法收回。删除资产会删除全部版本和分享链接。
+## Optional cloud/test configuration
 
-### 个人知识库
+Use the web app with a user-selected hosting platform and HTTPS. For this Python reference app, run behind a reverse proxy or Cloudflare Tunnel targeting a container/local service. No domain or third-party database is automatically modified. `Dockerfile` includes optional dependencies; mount `/data` for SQLite. Do **not** directly expose the standard-library HTTP server on the public internet; before production, add hardened application hosting, request-rate and resource limits, backup/monitoring, vulnerability review and browser tests.
 
-新建或编辑笔记、设定分类（如「SMC/RBPF」「量化金融」「论文」「AI Agent」）、添加标签、保存全文和来源 URL。支持本地检索、删除、JSON 导出，笔记不提供公开分享端点。
+Set server-side environment variables using your hosting platform's secure settings (see `.env.example`):
 
-通过「跨平台连接」页面的书签工具：把链接拖到书签栏，在 ChatGPT、Claude、Gemini 等网页选中文本后点击书签，打开 MyDesktop 预填表单，确认后才保存。单次截取最多 12,000 字符。部分网页的 CSP 会阻止书签脚本，可改用浏览器扩展或手动复制。
+- `DATABASE_URL`: Supabase PostgreSQL connection string (prefer dedicated test project; use session pooler if the host is IPv4 only). The app creates a separate `mydesktop_private` schema and enables pgvector in `extensions` if necessary; it does not touch other app tables. Ensure this schema is **not** exposed through Supabase Data API. Configure a least-privilege runtime database role after migration. PostgreSQL integration not live-tested here.
+- `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`: configure both for multi-user email sign-up and login; calls Supabase Auth to validate bearer/access tokens, scopes all workspace queries to the verified owner ID. Requires DATABASE_URL. Browser access cookie expires with the access token; sign in again after expiry. Configure email confirmation and landing URL in Supabase Auth. Do not expose the database password.
+- `AI_BASE_URL` (include /v1), `AI_API_KEY`, `AI_EMBEDDING_MODEL` and `AI_CHAT_MODEL`: optional model configuration. Without these, local search works and AI-only controls remain disabled. API key stays on server.
 
-#### Chrome / Edge 扩展（开发者模式）
+For Cloudflare Tunnel, configure a staging hostname pointing to an always-on service, set `--secure-cookie` for HTTPS, and test owner isolation, share revocation, attachment upload, AI calls and browser behavior before promotion. The user's production stack can instead integrate the interchange protocol directly into its existing web app.
 
-在浏览器打开 `chrome://extensions` 或 `edge://extensions`，开启开发者模式，选择「加载已解压的扩展程序」，选择项目中的 `browser-extension`。点击扩展图标配置 MyDesktop 站点地址。
+## Open exchange and API
 
-- 选中 AI 回答后右键「保存选中文字到 MyDesktop」。
-- 在 Bot/Agent 页面或链接上右键「将此页面登记为 Bot / Agent」，预填来源链接与名称。你仍需补充有权复制的配置。
-- 扩展无需读取所有网页权限，不存储访问密钥，不会后台收集对话。选中的内容通过 URL fragment 传到本地确认页，不写入服务端访问日志；它仍可能短暂出现在浏览器历史中，请避免剪藏敏感内容。
-- 远程站点要求 HTTPS。未配置地址时先打开设置页。
-
-## 跨平台协议与 API
-
-统一清单 `mydesktop.agent/v1` 是本项目定义的开放 JSON 交换格式，不是某个商业平台的官方标准。接入方实现适配器即可推送或读取。不执行任意代码、不打包凭证，工具名称仅为依赖描述。
+The project's portable JSON schema is **mydesktop.agent/v1** (not an official universal vendor standard):
 
 ```json
-{
-  "schema": "mydesktop.agent/v1",
-  "kind": "agent",
-  "name": "SMC Research Agent",
-  "version": "1.0.0",
-  "description": "Research paper assistant",
-  "source_platform": "Custom",
-  "source_url": "https://example.org/agent",
-  "instructions": "Explain the assumptions of particle filters.",
-  "model": "your-model",
-  "tools": ["paper_search"],
-  "tags": ["SMC", "RBPF"]
-}
+{"schema":"mydesktop.agent/v1","kind":"agent","name":"Example Agent","version":"1.0.0","source_platform":"Custom","source_url":"https://example.org/agent","instructions":"Explain the supplied material.","model":"your-model","tools":["search"],"tags":[],"collection":""}
 ```
 
-外部平台可以用 Bearer 密钥通过 JSON API 推送；密钥只放安全凭据存储中，不放 URL。浏览器操作采用 HttpOnly Cookie + 自定义请求头，私有 API 不开启 CORS，公开清单允许跨域 GET。下面示例在启动项目的终端使用：
+Only using authorized config; do not copy secrets or protected third-party runtime components. Normal share URLs cannot recover private instructions or install a closed platform bot by themselves.
+
+| Method | API |
+|---|---|
+| GET/POST | /api/assets |
+| POST | /api/import (payload + profile) |
+| POST | /api/assets/{id}/versions |
+| POST/DELETE | /api/assets/{id}/share |
+| GET | /api/public/{token}/download (public manifest) |
+| GET/POST | /api/notes |
+| PUT/DELETE | /api/notes/{id} |
+| GET/POST/DELETE | /api/collections |
+| POST | /api/pdf |
+| POST | /api/notes/{id}/attachments |
+| GET/DELETE | /api/attachments/{id} |
+| GET | /api/vault/export |
+| POST | /api/knowledge/search, /index, /ask |
+
+Private endpoints require local access key or Supabase user JWT as Bearer token; no credentials in URLs. Public manifest shares only the selected release and can be revoked (downloaded copies cannot be recalled). Browser private writes also require the custom header. URL fragment drafts: `/#clip=<encoded JSON>`, `/#agent=<encoded JSON>`, `/#import=<encoded share URL>`.
+
+Optional CLI:
 
 ```bash
-curl -X POST http://127.0.0.1:8000/api/assets \
-  -H "Authorization: Bearer $MYDESKTOP_KEY" -H "Content-Type: application/json" \
-  -d '{"schema":"mydesktop.agent/v1","kind":"bot","name":"Research Bot","version":"1.0.0"}'
-
-curl -X POST http://127.0.0.1:8000/api/notes \
-  -H "Authorization: Bearer $MYDESKTOP_KEY" -H "Content-Type: application/json" \
-  -d '{"title":"RBPF","body":"Marginalize conditional tractable states","collection":"Research","tags":["SMC"]}'
+# Uses MYDESKTOP_KEY locally or MYDESKTOP_TOKEN (access token) for remote.
+python mdctl.py list-agents
+python mdctl.py push-agent agent.json
+python mdctl.py push-note note.json
+python mdctl.py download 'https://example.org/s/share-token' agent.json
+python mdctl.py export vault.zip
 ```
 
-| 方法 | 地址 | 用途 |
-|---|---|---|
-| GET/POST | /api/assets | 列出/推送私有资产 |
-| POST | /api/assets/{id}/versions | 创建新的不可覆盖版本 |
-| POST/DELETE | /api/assets/{id}/share | 发布/撤销指定版本，JSON body: {"version":"1.0.0"} |
-| DELETE | /api/assets/{id} | 删除资产 |
-| GET | /api/public/{token}/download | 公开 JSON 下载 |
-| GET/POST | /api/notes | 列出/推送笔记 |
-| PUT/DELETE | /api/notes/{id} | 编辑/删除笔记 |
-
-也可预填 UI：`/#clip=<URL-encoded JSON note>`、`/#agent=<URL-encoded JSON draft>`、`/#import=<URL-encoded public manifest URL>`。需要用户确认。不要把密钥或其他秘密嵌入 URL。
-
-## 运行、测试与部署边界
+## Verification and current limitations
 
 ```bash
 python -m unittest discover -s tests -v
 node --check static/app.js
 ```
 
-- 本地默认只绑定 127.0.0.1。跨设备或其他平台访问，需要自己部署到 HTTPS 主机，将 TLS 交给反向代理并启动 `python app.py --host 127.0.0.1 --secure-cookie`；代理必须限制请求体、连接和请求速率。注意配置防火墙、备份持久化 SQLite，并安全管理访问密钥。该标准库 HTTP 服务仅用于 MVP，不建议直接暴露公网。
-- 单用户模式；访问密钥拥有整个工作区的读写权限，并非独立的多用户账号、组织权限或细粒度 API tokens。不应把主密钥交给不可信平台。更换密钥会使旧会话失效。
-- 公开链接不会自动公开笔记。发布者必须审核完整清单和源 URL（可能包含敏感查询参数）；现有凭据字段检查并非全面的秘钥检测。只登记有权限复制的内容。
-- 本项目不是任意 Agent 的可执行镜像。ChatGPT GPTs、Claude、Gemini、Coze 等闭源平台的私有系统配置、文件、插件和运行环境不能从普通分享链接自动提取；需要平台授权导出 API 或用户提供配置。目标平台自动创建原生 Agent 需要各自官方适配，当前提供中立 JSON 接口和来源链接，而非宣称所有平台一键安装。
-- SQLite 搜索目前由前端进行关键词匹配，适用于较小的个人知识库；未包含向量检索、RAG、PDF 解析、团队权限或运营级托管。这些是下一阶段工作。
+The local integration tests cover V1 behavior, owner isolation, migration, compressed archives, PDF extraction, keyword search and mocked model calls; real Supabase, AI services, and full browser tests need staging. No account or private data is created on your behalf. Browser extension capture and PWA manifest are supplied; native mobile app packaging/offline sync are not part of this reference app. The platform is not a full executable Agent runtime, enterprise-grade hosting, or public marketplace.
